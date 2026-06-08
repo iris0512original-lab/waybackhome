@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>집으로 가는 길 - 가로 인터랙션</title>
+    <style>
+        /* 1. 기본 스타일 및 가로 스크롤 컨테이너 설정 */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            overflow-y: hidden; /* 세로 스크롤 완전히 방지 */
+            overflow-x: auto;   /* 가로 스크롤 허용 */
+            background-color: #2d3436;
+            cursor: none;       /* 실제 마우스 커서를 숨겨 냄새(빛) 효과 극대화 */
+        }
+
+        .horizontal-container {
+            display: flex;
+            width: 400vw; /* 총 4개의 페이지(각 100vw)를 가로로 나열 */
+            height: 100vh;
+        }
+
+        /* 페이퍼컷 아트를 위한 각 섹션 정의 */
+        section {
+            width: 100vw;
+            height: 100vh;
+            flex-shrink: 0;
+            position: relative; /* 내부 오브젝트 절대 배치를 위해 relative 설정 */
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-family: 'serif';
+            margin-right: -4px;
+            overflow: hidden; /* 섹션 밖으로 나가는 오브젝트 숨김 */
+        }
+
+        /* 스토리 전개에 따른 배경색 변화 */
+        /*.scene-1 { background: #fdf5e6; } /* 집 안 (아늑한 베이지) */
+        /*.scene-2 { background: #C3F9FF; } /* 공원 (맑은 하늘색으로 변경) */
+        /*.scene-3 { background: #74b9ff; } */
+        .scene-4 { background: #ffffff; color: white; }
+
+        /* 페이퍼컷 오브젝트 및 말풍선 스타일 */
+        .paper-object {
+            position: absolute;
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: center;
+            transition: transform 0.2s ease, filter 0.2s ease;
+            
+            /* 임시 가이드라인 (실제 이미지 넣을 때 지우세요!) */
+            /*background-color: rgba(0, 0, 0, 0.05); 
+            border: 2px dashed rgba(0, 0, 0, 0.2); 
+            border-radius: 10px;*/
+        }
+
+        .clickable:hover {
+            transform: scale(1.03) translateY(-5px); /* 호버 시 살짝 커짐 */
+            filter: drop-shadow(0 10px 15px rgba(0,0,0,0.1));
+            z-index: 100;
+        }
+
+        /* 말풍선 공통 스타일 */
+        .bubble {
+            position: absolute;
+            top: -60px; /* 오브젝트 위쪽에 배치 */
+            left: 50%;
+            transform: translateX(-50%) scale(0.8);
+            background: #ffffff;
+            border: 2px solid #333;
+            padding: 10px 15px;
+            border-radius: 20px 20px 20px 0px; 
+            box-shadow: 3px 3px 0px rgba(0,0,0,0.1);
+            font-size: 1rem;
+            color: #333;
+            font-weight: bold;
+            white-space: nowrap;
+            opacity: 0;
+            pointer-events: none; 
+            transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1), transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 101;
+        }
+
+        /* 말풍선 활성화 클래스 */
+        .bubble.show {
+            opacity: 1;
+            transform: translateX(-50%) scale(1);
+        }
+
+        /* 2. 파티클 이펙트용 캔버스 */
+        #particleCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            pointer-events: none; 
+            z-index: 9998; 
+        }
+
+        /* 3. 마우스 고정 빛(냄새) 효과 */
+        .scent-glow {
+            position: fixed;
+            width: 30px;
+            height: 30px;
+            background: radial-gradient(circle, rgba(255, 180, 200) 100%, rgba(255, 180, 200) 70%);
+            border-radius: 50%;
+            pointer-events: none; 
+            z-index: 9999; 
+            transform: translate(-50%, -50%);
+            mix-blend-mode: screen;
+            box-shadow: 0 0 20px #FFB4C8, 0 0 40px #FFB4C8;
+        }
+
+        /* 4. 강아지 이미지 캐릭터 */
+        .dog-character {
+            position: fixed; 
+            width: 400px;
+            height: 300px;
+            background-image: url('dog_walk.gif'); /* 강아지 이미지 경로 */
+            background-size: contain; 
+            background-repeat: no-repeat; 
+            background-position: center; 
+            bottom: 5%; 
+            left: 10%;
+            z-index: 999; 
+            filter: drop-shadow(5px 10px 15px rgba(0,0,0,0.25)); 
+            pointer-events: none; 
+            transform-style: preserve-3d;
+            transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1), left 0.1s ease-out, opacity 0.3s ease;
+            transform: rotateY(0deg);
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="particleCanvas"></canvas>
+    <div class="scent-glow" id="scentGlow"></div>
+    <div class="dog-character" id="dog"></div>
+
+    <div class="horizontal-container" id="container">
+        
+        <section class="scene-1" id="scene1">
+            <div class="paper-object" style="top: 15%; left: 0%; width: 350px; height: 50px; background-image: url('slide1_03.png'); z-index: 0;">
+                <div class="bubble">shelf</div>
+            </div>
+            <div class="paper-object" style="top: 5%; left: 2%; width: 70px; height: 100px; background-image: url('slide1_04.png'); z-index: 1;">
+                <div class="bubble">bottle</div>
+            </div>
+            <div class="paper-object" style="top: 5%; left: 5%; width: 70px; height: 100px; background-image: url('slide1_04.png'); z-index: 1;">
+                <div class="bubble">bottle2</div>
+            </div>
+            <div class="paper-object" style="top: 5%; left: 13%; width: 70px; height: 100px; background-image: url('slide1_05.png'); z-index: 1;">
+                <div class="bubble">cactus</div>
+            </div>
+            <div class="paper-object clickable" style="bottom: 7%; left: 0%; width: 500px; height: 500px; background-image: url('slide1_02.png'); z-index: 0;">
+                <div class="bubble"> 🏠</div>
+            </div>
+            <div class="paper-object" style="top: 0%; left: 35%; width: 500px; height:370px; background-image: url('slide1_07.png');">
+                <div class="bubble">window</div>
+            </div>
+            
+            <div class="paper-object clickable" style="bottom: 10%; left: 16%; width: 180px; height: 100px; background-image: url('slide1_06.png'); z-index: 1;">
+                <div class="bubble">water</div>
+            </div>
+            <div class="paper-object" style="bottom: 0%; left: -1%; width: 150px; height: 300px; background-image: url('slide1_01.png'); z-index: 2;">
+                <div class="bubble">pot</div>
+            </div>
+            <div class="paper-object clickable" style="bottom: 10%; left: 60%; width: 300px; height: 160px; background-image: url('slide1_09.png'); z-index: 4;">
+                <div class="bubble">pillow</div>
+            </div>
+            <div class="paper-object clickable" style="bottom: 8%; left: 58%; width: 100px; height: 100px; background-image: url('slide1_08.png'); z-index: 5;">
+                <div class="bubble">toy</div>
+            </div>
+            <div class="paper-object" style="bottom: 12%; left: 80%; width: 550px; height: 330px; background-image: url('slide1_11.png'); z-index: -2;">
+                <div class="bubble">bookshelf</div>
+            </div>
+            <div class="paper-object" style="bottom: 50%; left: 80%; width: 160px; height: 230px; background-image: url('slide1_12.png'); z-index: 1;">
+                <div class="bubble">pot2</div>
+            </div>
+            <div class="paper-object" style="bottom: -15%; right: -7%; width: 360px; height: 700px; background-image: url('slide1_10.png'); z-index: 2;">
+                <div class="bubble">light</div>
+            </div>
+            <div class="paper-object" style="bottom: 0%; right: 0%; width: 1920px; height: 1080px; background-image: url('room_bg01.png'); z-index: -3;">
+                <div class="bubble">wall</div>
+            </div>
+        </section>
+
+        <section class="scene-2" id="scene2">
+            <div class="paper-object" style="top: 4%; right: 14%; width: 150px; height: 150px; background-image: url('slide2_07.png'); z-index: 1;">
+                <div class="bubble">☀️</div>
+            </div>
+
+            <div class="paper-object" style="top: 5%; left: 30%; width: 600px; height: 300px; background-image: url('slide2_08.png'); z-index: 1;">
+                <div class="bubble">☁️</div>
+            </div>
+
+            <div class="paper-object" style="bottom: 0%; left: -35%; width: 1500px; height: 1000px; background-image: url('slide2_02.png'); z-index: 3;">
+                <div class="bubble">시원한 나무 그늘이야 🌳</div>
+            </div>
+
+            <div class="paper-object" style="bottom: -63%; right: 0%; width: 1550px; height: 1050px; background-image: url('slide2_01.png'); z-index: 3;">
+                <div class="bubble">grass</div>
+            </div>
+
+            <div class="paper-object" style="bottom: 0%; left: 0% ; width: 1695px; height: 900px; background-image: url('slide2_03.png'); z-index: 1;">
+                <div class="bubble">tree_medium</div>
+            </div>
+
+            <div class="paper-object" style="bottom: 10%; left: -3.5%; width: 480px; height: 450px; background-image: url('slide2_04.png'); z-index: 1;">
+                <div class="bubble">swing</div>
+            </div>
+
+            <div class="paper-object" style="bottom: -5%; right: 12%; width: 480px; height: 330px; background-image: url('slide2_05.png'); z-index: 1;">
+                <div class="bubble">bench</div>
+            </div>
+
+            <div class="paper-object" style="bottom: 10%; right: 3%; width: 200px; height: 500px; background-image: url('slide2_06.png'); z-index: 1;">
+                <div class="bubble">💡</div>
+            </div>
+            <div class="paper-object" style="bottom: -5%; left: -5%; width: 1820px; height: 980px; background-image: url('slide2_00.png'); z-index: -1;">
+                <div class="bubble">bg</div>
+            </div>
+        </section>
+
+        <section class="scene-3" id="scene3">
+            
+            <div style="width: 60vw; max-width: 800px; border-radius: 20px; overflow: hidden; box-shadow: 5px 10px 20px rgba(0,0,0,0.3); position: relative; z-index: 10;">
+                
+                <video id="storyVideo" 
+                src="story_video.mp4" 
+                controls 
+                playsinline 
+                style="width: 100%; display: block;">
+                </video>
+                
+            </div>
+
+            <!--<div class="bubble show" style="top: 15%; z-index: 11; opacity: 1; transform: translateX(-50%) scale(1);">
+                🎞️
+            </div>-->
+            <div class="paper-object" style="bottom: 0%; right: 0%; width: 1920px; height: 1080px; background-image: url('slide3_00.png'); z-index: 0;">
+                <div class="bubble">forest</div>
+            </div>
+
+        </section>
+        <section class="scene-4">
+            <div class="paper-object" style="bottom: 0%; left: -5%; width: 1920px; height: 1080px; background-image: url('credit.png'); z-index: 0;">
+                <div class="bubble">credit</div>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        const glow = document.getElementById('scentGlow');
+        const dog = document.getElementById('dog');
+        const canvas = document.getElementById('particleCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let scrollSpeed = 0;
+        let mouseX = window.innerWidth / 2;
+        let mouseY = window.innerHeight / 2;
+        let prevMouseX = window.innerWidth / 2;
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // --- 말풍선 인터랙션 로직 ---
+        const paperObjects = document.querySelectorAll('.clickable');
+        
+        paperObjects.forEach(obj => {
+            obj.addEventListener('click', (e) => {
+                // 다른 열려있는 말풍선 닫기
+                document.querySelectorAll('.bubble').forEach(b => b.classList.remove('show'));
+                
+                // 클릭한 오브젝트의 말풍선 열기
+                const bubble = obj.querySelector('.bubble');
+                if (bubble) {
+                    bubble.classList.add('show');
+                }
+                
+                e.stopPropagation();
+            });
+        });
+
+        // 배경 클릭하면 모든 말풍선 닫기
+        window.addEventListener('click', () => {
+            document.querySelectorAll('.bubble').forEach(b => b.classList.remove('show'));
+        });
+
+        // --- 파티클 시스템 로직 ---
+        const particles = [];
+
+        function createParticle(x, y) {
+            particles.push({
+                x: x,
+                y: y,
+                size: Math.random() * 4 + 1,
+                speedX: Math.random() * 2 - 1,
+                speedY: Math.random() * 2 - 1,
+                life: 1 
+            });
+        }
+
+        function drawAndCleanParticles() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            for (let i = 0; i < particles.length; i++) {
+                let p = particles[i];
+                p.x += p.speedX;
+                p.y += p.speedY;
+                p.life -= 0.02;
+
+                ctx.fillStyle = `rgba(255, 180, 200, ${p.life})`;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    i--;
+                }
+            }
+        }
+
+        // --- 마우스 무브 및 카메라 스크롤 로직 ---
+        window.addEventListener('mousemove', (e) => {
+            mouseX = e.clientX;
+            mouseY = e.clientY;
+
+            createParticle(mouseX, mouseY);
+            createParticle(mouseX, mouseY); 
+
+            glow.style.left = mouseX + 'px';
+            glow.style.top = mouseY + 'px';
+
+            const windowWidth = window.innerWidth;
+            const edgeZone = 600; 
+
+            if (mouseX > windowWidth - edgeZone) {
+                const intensity = (mouseX - (windowWidth - edgeZone)) / edgeZone;
+                scrollSpeed = 1.5 + (intensity * 2.5); 
+            } else if (mouseX < edgeZone) {
+                const intensity = (edgeZone - mouseX) / edgeZone;
+                scrollSpeed = -(1.5 + (intensity * 2.5));
+            } else {
+                scrollSpeed = 0;
+            }
+
+            // 4. 강아지 방향 전환 (마우스 이동 방향 기준!)
+            if (mouseX < prevMouseX) {
+            // 마우스가 왼쪽으로 이동 중 -> 강아지도 왼쪽 보기
+            dog.style.transform = `rotateY(180deg) scale(1.1)`; 
+            } else if (mouseX > prevMouseX) {
+            // 마우스가 오른쪽으로 이동 중 -> 강아지도 오른쪽 보기
+            dog.style.transform = `rotateY(0deg) scale(1.1)`;
+            }
+
+// 5. 강아지가 마우스 따라오기 (이건 기존 코드 그대로 둬!)
+if (mouseX > 50 && mouseX < windowWidth - 100) {
+    dog.style.left = (mouseX - 60) + 'px';
+}
+
+// 👉 마우스 이벤트 맨 마지막에 현재 위치를 '이전 위치'로 저장해 둬야 해!
+prevMouseX = mouseX;
+
+            if (mouseX > 50 && mouseX < windowWidth - 100) {
+                dog.style.left = (mouseX - 60) + 'px';
+            }
+        });
+
+        window.addEventListener('mouseleave', () => {
+            scrollSpeed = 0;
+        });
+
+        window.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            window.scrollBy({
+                left: e.deltaY * 0.8,
+                behavior: 'auto'
+            });
+        }, { passive: false });
+
+        // 루프
+        function animate() {
+            if (scrollSpeed !== 0) {
+                window.scrollBy(scrollSpeed, 0);
+            }
+            drawAndCleanParticles();
+            requestAnimationFrame(animate);
+        }
+        animate(); 
+
+        // --- 비디오 재생 시 강아지 숨기기 로직 ---
+const video = document.getElementById('storyVideo');
+
+// 영상이 재생(play)될 때: 강아지 투명하게 만들기 (사라짐)
+video.addEventListener('play', () => {
+    dog.style.opacity = '0';
+});
+
+// 영상이 일시정지(pause)되거나 끝났을(ended) 때: 강아지 다시 나타나기
+video.addEventListener('pause', () => {
+    dog.style.opacity = '1';
+});
+
+video.addEventListener('ended', () => {
+    dog.style.opacity = '1';
+});
+
+    </script>
+</body>
+</html>
